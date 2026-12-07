@@ -511,6 +511,20 @@ test('a new interval saved in the config takes over within a minute', async ($, 
   expect(await bandPercent($)).toBe('50%')
 })
 
+test('clicking details picks up a newer reading before the next interval', async ($, on) => {
+  const engineSide = engine(on, {
+    config: () => JSON.stringify({ refresh_interval_minutes: 0 }),
+  })
+  await startAt35($)
+  engineSide.saved.set('last-reading', savedElsewhere(50, 1))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'details' })
+
+  expect((await ui.find({ type: 'Text', text: /5h/ }))?.text).toBe('5h 50% · resets in 2h')
+  await ui.unmount()
+})
+
 /** `/plan-usage-indicator <args>` as typed in the composer. */
 function typed(args: string) {
   return {

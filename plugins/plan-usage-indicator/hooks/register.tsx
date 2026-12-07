@@ -108,10 +108,6 @@ function resolveColors(raw: unknown): Colors {
 const DEFAULT_COLORS: Colors = resolveColors({})
 const colors = atom({ plugin: 'plan-usage-indicator', key: 'colors' } as const, DEFAULT_COLORS)
 
-/**
- * `refresh_interval_minutes`: a whole number of minutes from 1 to 1440, or 0 to
- * look only when asked. Anything else keeps the default.
- */
 let shareTimer: { cancel: () => void } | undefined
 let armedMinutes: number | undefined
 
@@ -133,6 +129,10 @@ async function applyConfig($: EngineInterface): Promise<void> {
   if (minutes !== armedMinutes) arm($, minutes)
 }
 
+/**
+ * `refresh_interval_minutes`: a whole number of minutes from 1 to 1440, or 0 to
+ * look only when asked. Anything else keeps the default.
+ */
 function resolveRefreshMinutes(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return DEFAULT_REFRESH_MINUTES
   if (raw === 0) return 0
@@ -348,10 +348,7 @@ export const register: Register = on => {
       return { text: await refreshNow($) }
     }
 
-    const opened = await $.ui.open({ id: PANE, title: 'Plan usage' })
-    if (!opened.isPlaced) {
-      $.ui.log(`plan-usage-indicator: the pane is not drawn (${opened.reason})`)
-    }
+    await openDetails($)
 
     const now = await $.clock.now()
     const minutes = await read($, refreshMinutes)
@@ -420,7 +417,7 @@ ${how} "/plan-usage-indicator refresh" checks now.`,
           key="details"
           plain
           label="details"
-          onPress={() => void $.ui.open({ id: PANE, title: 'Plan usage' })}
+          onPress={() => void openDetails($)}
         />
         <Button
           key="hide"
@@ -519,6 +516,18 @@ async function takeShared($: EngineInterface): Promise<boolean> {
   await update($, reading, () => saved)
 
   return true
+}
+
+/**
+ * The "details" button and the bare command: looks for a newer saved reading,
+ * then opens the pane.
+ */
+async function openDetails($: EngineInterface): Promise<void> {
+  await takeShared($)
+  const opened = await $.ui.open({ id: PANE, title: 'Plan usage' })
+  if (!opened.isPlaced) {
+    $.ui.log(`plan-usage-indicator: the pane is not drawn (${opened.reason})`)
+  }
 }
 
 /** `/plan-usage-indicator refresh`: looks for a newer saved reading now. */

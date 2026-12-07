@@ -29,7 +29,8 @@ in a small file that all your sessions on this machine use, so an idle session
 can pick up what a busy one saw:
 
 - automatically, every 15 minutes by default (see [Settings](#settings));
-- at once, with `/plan-usage-indicator refresh`;
+- at once, when you press `details` on the row or run
+  `/plan-usage-indicator` (with or without `refresh`);
 - when a new session starts, so its row is not blank.
 
 Use on claude.ai, in another app or on another computer is not seen this way. It
