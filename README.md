@@ -4,6 +4,8 @@ This repository holds the **plan-usage-indicator** Claude Code mod that keeps yo
 with the percent used (green / yellow / red) and the reset countdown for the 5-hour
 and weekly windows.
 
+![The usage row above the prompt: 5h 31% used, resets in 3h 53m; weekly 28% used, resets in 2d 16h](plugins/plan-usage-indicator/screenshot.png)
+
 ## Install
 
 In Claude Code:

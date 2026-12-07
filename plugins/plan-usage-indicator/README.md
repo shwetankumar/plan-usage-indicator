@@ -2,6 +2,8 @@
 
 Keeps your Claude plan usage on screen the whole time Claude is open.
 
+![The usage row above the prompt: 5h 31% used, resets in 3h 53m; weekly 28% used, resets in 2d 16h](screenshot.png)
+
 A single row sits above the prompt showing every rate-limit window your account
 reports — the 5-hour window, the Weekly window, and a gateway's spend limit where
 there is one — each with the percent used and how long until it resets. The
