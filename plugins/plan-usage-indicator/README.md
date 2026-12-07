@@ -73,29 +73,12 @@ Save the file and the row picks the change up within a minute; no restart.
 ### The 16 colours
 
 All are light enough to read on a dark background and spread around the
-spectrum, with two neutrals at the end. The five defaults are outlined in the
-picture and marked ★ in the table.
+spectrum, with two neutrals at the end. The five defaults are outlined with a ★.
 
-![The 16 palette colours; the defaults are outlined](palette.svg)
+![The 16 palette colours with their hex codes; the defaults are outlined](palette.svg)
 
-| Name | Hex | Default for |
-| --- | --- | --- |
-| **`red`** ★ | `#FF5C5C` | `percent.high` (81%+) |
-| `orange` | `#FF9A4D` | |
-| `gold` | `#FFD24D` | |
-| **`yellow`** ★ | `#FFEB5C` | `percent.medium` (51-80%) |
-| `lime` | `#BFEF4D` | |
-| **`green`** ★ | `#4FD96A` | `percent.low` (0-50%) |
-| `mint` | `#8CF0B4` | |
-| `cyan` | `#4DD8F0` | |
-| **`sky`** ★ | `#6CB4EE` | `countdown.seven_day` |
-| `blue` | `#6C84FF` | |
-| `violet` | `#A57CFF` | |
-| **`lilac`** ★ | `#C8A2C8` | `countdown.five_hour` |
-| `magenta` | `#FF6EDC` | |
-| `pink` | `#FF7DB8` | |
-| `white` | `#F5F5F5` | |
-| `gray` | `#9AA0A6` | |
+In order: `red`, `orange`, `gold`, `yellow`, `lime`, `green`, `mint`, `cyan`,
+`sky`, `blue`, `violet`, `lilac`, `magenta`, `pink`, `white`, `gray`.
 
 ## Install
 
