@@ -60,7 +60,8 @@ mod:
 
 A value is a colour **name** from the list below, or any `#RRGGBB` hex code
 of your own. `none` keeps the normal text colour (countdowns only). Names are
-not case-sensitive. A value the mod cannot read falls back to its default, and
+not case-sensitive. A name that is not in the list (for example one
+from an older version) falls back to the default. A value the mod cannot read falls back to its default, and
 so does a missing or broken file, so a typo never blanks the row.
 
 Save the file and the row picks the change up within a minute; no restart.
@@ -69,23 +70,32 @@ Save the file and the row picks the change up within a minute; no restart.
 > an update replaces `colors.json`. Keep your own copy of your choices, or edit
 > the file again after updating.
 
-### The 32 colours
+### The 16 colours
 
-All are light enough to read on a dark background, spread around the
-spectrum, with four neutrals at the end.
+All are light enough to read on a dark background and spread around the
+spectrum, with two neutrals at the end. The five defaults are outlined in the
+picture and marked ★ in the table.
 
-![The 32 palette colours](palette.svg)
+![The 16 palette colours; the defaults are outlined](palette.svg)
 
-| Name | Hex | Name | Hex | Name | Hex | Name | Hex |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `red` | `#FF5C5C` | `coral` | `#FF7F66` | `peach` | `#FFB59E` | `orange` | `#FF9A4D` |
-| `amber` | `#FFB84D` | `gold` | `#FFD24D` | `yellow` | `#FFEB5C` | `lemon` | `#E4F25C` |
-| `lime` | `#BFEF4D` | `chartreuse` | `#96E84D` | `green` | `#4FD96A` | `mint` | `#8CF0B4` |
-| `emerald` | `#34D399` | `aquamarine` | `#7FF0D4` | `turquoise` | `#40E0D0` | `cyan` | `#4DD8F0` |
-| `sky` | `#6CB4EE` | `azure` | `#5C9DFF` | `blue` | `#6C84FF` | `periwinkle` | `#8C8CFF` |
-| `indigo` | `#8F78FF` | `violet` | `#A57CFF` | `purple` | `#BB80F2` | `lilac` | `#C8A2C8` |
-| `orchid` | `#E08AEA` | `magenta` | `#FF6EDC` | `pink` | `#FF7DB8` | `rose` | `#FF6B8E` |
-| `white` | `#F5F5F5` | `silver` | `#C0C4CC` | `gray` | `#9AA0A6` | `sand` | `#E6D3A3` |
+| Name | Hex | Default for |
+| --- | --- | --- |
+| **`red`** ★ | `#FF5C5C` | `percent.high` (81%+) |
+| `orange` | `#FF9A4D` | |
+| `gold` | `#FFD24D` | |
+| **`yellow`** ★ | `#FFEB5C` | `percent.medium` (51-80%) |
+| `lime` | `#BFEF4D` | |
+| **`green`** ★ | `#4FD96A` | `percent.low` (0-50%) |
+| `mint` | `#8CF0B4` | |
+| `cyan` | `#4DD8F0` | |
+| **`sky`** ★ | `#6CB4EE` | `countdown.seven_day` |
+| `blue` | `#6C84FF` | |
+| `violet` | `#A57CFF` | |
+| **`lilac`** ★ | `#C8A2C8` | `countdown.five_hour` |
+| `magenta` | `#FF6EDC` | |
+| `pink` | `#FF7DB8` | |
+| `white` | `#F5F5F5` | |
+| `gray` | `#9AA0A6` | |
 
 ## Install
 

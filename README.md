@@ -1,4 +1,4 @@
-﻿# plan-usage-indicator
+# plan-usage-indicator
 
 This repository holds the **plan-usage-indicator** Claude Code mod that keeps your Claude plan usage on screen: a row above the prompt
 with the percent used (green / yellow / red) and the reset countdown for the 5-hour
@@ -20,4 +20,4 @@ command is `/plan-usage-indicator`.
 
 Details, behaviour and caveats: [plugins/plan-usage-indicator/README.md](plugins/plan-usage-indicator/README.md).
 
-Every colour is set in [colors.json](plugins/plan-usage-indicator/colors.json) - pick from 32 named colours or use any hex code. See the [colour list](plugins/plan-usage-indicator/README.md#colours).
+Every colour is set in [colors.json](plugins/plan-usage-indicator/colors.json) - pick from 16 named colours or use any hex code. See the [colour list](plugins/plan-usage-indicator/README.md#colours).

@@ -22,42 +22,26 @@ const tick = atom({ plugin: 'plan-usage-indicator', key: 'tick' } as const, 0)
 const isHidden = atom({ plugin: 'plan-usage-indicator', key: 'isHidden' } as const, false)
 
 /**
- * The 32 colours colors.json may name, around the spectrum and all light enough
+ * The 16 colours colors.json may name, around the spectrum and all light enough
  * to read on a dark background. Keep this list and the README's table the same.
  */
 const PALETTE: Readonly<Record<string, string>> = {
   red: '#FF5C5C',
-  coral: '#FF7F66',
-  peach: '#FFB59E',
   orange: '#FF9A4D',
-  amber: '#FFB84D',
   gold: '#FFD24D',
   yellow: '#FFEB5C',
-  lemon: '#E4F25C',
   lime: '#BFEF4D',
-  chartreuse: '#96E84D',
   green: '#4FD96A',
   mint: '#8CF0B4',
-  emerald: '#34D399',
-  aquamarine: '#7FF0D4',
-  turquoise: '#40E0D0',
   cyan: '#4DD8F0',
   sky: '#6CB4EE',
-  azure: '#5C9DFF',
   blue: '#6C84FF',
-  periwinkle: '#8C8CFF',
-  indigo: '#8F78FF',
   violet: '#A57CFF',
-  purple: '#BB80F2',
   lilac: '#C8A2C8',
-  orchid: '#E08AEA',
   magenta: '#FF6EDC',
   pink: '#FF7DB8',
-  rose: '#FF6B8E',
   white: '#F5F5F5',
-  silver: '#C0C4CC',
   gray: '#9AA0A6',
-  sand: '#E6D3A3',
 }
 
 /** What colors.json holds when it is missing or a value in it cannot be read. */

@@ -339,9 +339,9 @@ test('an edit to colors.json shows on the next minute', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await colorOfText(ui, /^20%$/)).toBe('#4FD96A')
 
-  text = JSON.stringify({ percent: { low: 'orchid' } })
+  text = JSON.stringify({ percent: { low: 'pink' } })
   await clock.advance(60_000)
 
-  expect(await colorOfText(ui, /^20%$/)).toBe('#E08AEA')
+  expect(await colorOfText(ui, /^20%$/)).toBe('#FF7DB8')
   await ui.unmount()
 })
