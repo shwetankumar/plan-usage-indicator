@@ -21,3 +21,7 @@ command is `/plan-usage-indicator`.
 Details, behaviour and caveats: [plugins/plan-usage-indicator/README.md](plugins/plan-usage-indicator/README.md).
 
 The refresh interval and every colour are set in [plugin_config.json](plugins/plan-usage-indicator/plugin_config.json): pick from 16 named colours or use any hex code. See [Settings](plugins/plan-usage-indicator/README.md#settings).
+
+## License
+
+[MIT](LICENSE)

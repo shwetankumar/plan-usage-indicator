@@ -1,6 +1,7 @@
 {
   "name": "plan-usage-indicator",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Always shows how much of your Claude plan's rate-limit windows you've used and when each one resets",
   "types": "./types/index.d.ts"
 }

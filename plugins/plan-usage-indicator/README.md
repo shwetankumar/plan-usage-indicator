@@ -108,3 +108,7 @@ picked up for every session, with nothing to enable.
 
 Check it with `claude plugin list` or by typing `/plan-usage-indicator`. To remove it,
 uninstall it (or delete the folder) and restart.
+
+## License
+
+[MIT](LICENSE)
