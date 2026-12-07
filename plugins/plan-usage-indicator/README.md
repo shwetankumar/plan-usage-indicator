@@ -46,7 +46,7 @@ mod:
 ```json
 {
   "percent":   { "low": "green", "medium": "yellow", "high": "red" },
-  "countdown": { "five_hour": "lilac", "seven_day": "sky", "spend_limit": "none" }
+  "countdown": { "five_hour": "lilac", "seven_day": "sky" }
 }
 ```
 
@@ -57,7 +57,6 @@ mod:
 | `percent.high` | the percent and `%` from 81% | `red` |
 | `countdown.five_hour` | the 5-hour reset countdown, e.g. `4h 55m` | `lilac` |
 | `countdown.seven_day` | the weekly reset countdown, e.g. `2d 17h` | `sky` |
-| `countdown.spend_limit` | a gateway spend limit's countdown | `none` |
 
 A value is a colour **name** from the list below, or any `#RRGGBB` hex code
 of your own. `none` keeps the normal text colour (countdowns only). Names are

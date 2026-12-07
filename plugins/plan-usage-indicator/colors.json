@@ -9,7 +9,6 @@
 
   "countdown": {
     "five_hour": "lilac",
-    "seven_day": "sky",
-    "spend_limit": "none"
+    "seven_day": "sky"
   }
 }
