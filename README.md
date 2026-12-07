@@ -1,4 +1,4 @@
-# plan-usage
+﻿# plan-usage
 
 A Claude Code mod that keeps your Claude plan usage on screen: a row above the prompt
 with the percent used (green / yellow / red) and the reset countdown for the 5-hour
@@ -9,7 +9,7 @@ and weekly windows.
 In Claude Code:
 
 ```
-/plugin marketplace add <your-github-username>/plan-usage
+/plugin marketplace add shwetankumar/plan-usage
 /plugin install plan-usage@plan-usage
 ```
 
