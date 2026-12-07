@@ -1,4 +1,4 @@
-# plan-usage-indicator
+# <img src="plugins/plan-usage-indicator/.claude-plugin/icon.png" alt="" width="32" align="top"> plan-usage-indicator
 
 This repository holds the **plan-usage-indicator** Claude Code mod that keeps your Claude plan usage on screen: a row above the prompt
 with the percent used (green / yellow / red) and the reset countdown for the 5-hour
