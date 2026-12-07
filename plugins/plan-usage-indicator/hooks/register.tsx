@@ -6,9 +6,17 @@ import type { Colors, UsageReading, UsageWindow } from '../types'
 const PANE = 'plan-usage-indicator'
 const STORE_KEY = 'last-reading'
 const PING_KEY = 'last-ping'
-const PING_MS = 15 * 60 * 1000
-/** A reading older than two refresh periods is drawn dim: the account may have moved on. */
-const STALE_MS = 2 * PING_MS
+const CONFIG_FILE = 'plugin_config.json'
+const DEFAULT_REFRESH_MINUTES = 15
+const MAX_REFRESH_MINUTES = 24 * 60
+
+/**
+ * A reading older than two refresh periods is drawn dim: the account may have
+ * moved on. With the refresh switched off (0) the default period is assumed.
+ */
+function staleAfterMs(refreshMinutes: number): number {
+  return 2 * (refreshMinutes === 0 ? DEFAULT_REFRESH_MINUTES : refreshMinutes) * 60_000
+}
 
 // Change the tag when a reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
@@ -20,9 +28,14 @@ const reading = atom(
 /** Bumped on a timer so the "resets in ..." countdowns stay honest. */
 const tick = atom({ plugin: 'plan-usage-indicator', key: 'tick' } as const, 0)
 const isHidden = atom({ plugin: 'plan-usage-indicator', key: 'isHidden' } as const, false)
+/** The refresh period in minutes from the config file; 0 means no refresh requests. */
+const refreshMinutes = atom(
+  { plugin: 'plan-usage-indicator', key: 'refreshMinutes' } as const,
+  DEFAULT_REFRESH_MINUTES,
+)
 
 /**
- * The 16 colours colors.json may name, around the spectrum and all light enough
+ * The 16 colours plugin_config.json may name, around the spectrum and all light enough
  * to read on a dark background. Keep this list and the README's table the same.
  */
 const PALETTE: Readonly<Record<string, string>> = {
@@ -44,7 +57,7 @@ const PALETTE: Readonly<Record<string, string>> = {
   gray: '#9AA0A6',
 }
 
-/** What colors.json holds when it is missing or a value in it cannot be read. */
+/** What plugin_config.json holds when it is missing or a value in it cannot be read. */
 const DEFAULT_CHOICES = {
   percent: { low: 'green', medium: 'yellow', high: 'red' },
   countdown: { five_hour: 'lilac', seven_day: 'sky' },
@@ -60,11 +73,15 @@ function toHex(choice: unknown): string | undefined {
   return PALETTE[text.toLowerCase()]
 }
 
-/** colors.json's parsed text as the colours in use: each bad or missing value keeps its default. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+/** The config's `visual_properties` as the colours in use: each bad or missing value keeps its default. */
 function resolveColors(raw: unknown): Colors {
-  const file = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
-  const asRecord = (value: unknown): Record<string, unknown> =>
-    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const file = asRecord(raw)
   const percent = asRecord(file['percent'])
   const countdown = asRecord(file['countdown'])
   const pick = (value: unknown, fallback: string): string =>
@@ -73,7 +90,6 @@ function resolveColors(raw: unknown): Colors {
   const countdownColors: Record<string, string> = {}
   const kinds = new Set([...Object.keys(DEFAULT_CHOICES.countdown), ...Object.keys(countdown)])
   for (const kind of kinds) {
-    if (kind === '_help') continue
     const chosen = countdown[kind]
     const fallback = (DEFAULT_CHOICES.countdown as Record<string, string | undefined>)[kind]
     // "none" keeps the normal text colour; so does an unreadable value for a kind with no default.
@@ -97,19 +113,62 @@ function resolveColors(raw: unknown): Colors {
 const DEFAULT_COLORS: Colors = resolveColors({})
 const colors = atom({ plugin: 'plan-usage-indicator', key: 'colors' } as const, DEFAULT_COLORS)
 
-/** Reads colors.json beside the mod; a missing or broken file leaves the defaults. */
-async function loadColors($: EngineInterface): Promise<void> {
-  let next = DEFAULT_COLORS
+/**
+ * `refresh_interval_minutes`: a whole number of minutes from 1 to 1440, or 0 for
+ * no refresh requests at all. Anything else keeps the default.
+ */
+let pingTimer: { cancel: () => void } | undefined
+let armedMinutes: number | undefined
+
+/** (Re)starts the refresh timer for a period; 0 leaves it off. */
+function arm($: EngineInterface, minutes: number): void {
+  pingTimer?.cancel()
+  pingTimer = undefined
+  armedMinutes = minutes
+  if (minutes > 0) {
+    pingTimer = $.clock.every(minutes * 60_000, () => {
+      void ping($, minutes)
+    })
+  }
+}
+
+/** Re-reads the config and, when the refresh period changed, restarts the timer. */
+async function applyConfig($: EngineInterface): Promise<void> {
+  const minutes = await loadConfig($)
+  if (minutes !== armedMinutes) arm($, minutes)
+}
+
+function resolveRefreshMinutes(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return DEFAULT_REFRESH_MINUTES
+  if (raw === 0) return 0
+  if (raw < 1 || raw > MAX_REFRESH_MINUTES) return DEFAULT_REFRESH_MINUTES
+
+  return Math.round(raw)
+}
+
+/**
+ * Reads plugin_config.json beside the mod into the state the drawing reads. A
+ * missing or broken file leaves the defaults. Resolves the refresh period.
+ */
+async function loadConfig($: EngineInterface): Promise<number> {
+  let file: Record<string, unknown> = {}
   try {
-    next = resolveColors(JSON.parse(await $.fs.read(`${$.plugin.root}/colors.json`)))
+    file = asRecord(JSON.parse(await $.fs.read(`${$.plugin.root}/${CONFIG_FILE}`)))
   } catch {
     // no file, or not JSON: the defaults stand
   }
 
-  const current = await read($, colors)
-  if (JSON.stringify(current) !== JSON.stringify(next)) {
-    await update($, colors, () => next)
+  const nextColors = resolveColors(file['visual_properties'])
+  const nextMinutes = resolveRefreshMinutes(file['refresh_interval_minutes'])
+
+  if (JSON.stringify(await read($, colors)) !== JSON.stringify(nextColors)) {
+    await update($, colors, () => nextColors)
   }
+  if ((await read($, refreshMinutes)) !== nextMinutes) {
+    await update($, refreshMinutes, () => nextMinutes)
+  }
+
+  return nextMinutes
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -247,7 +306,6 @@ function summaryText(value: UsageReading | null, now: number): string {
 
 export const register: Register = on => {
   let timer: { cancel: () => void } | undefined
-  let pingTimer: { cancel: () => void } | undefined
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -267,18 +325,14 @@ export const register: Register = on => {
       }
     }
 
-    await loadColors($)
+    arm($, await loadConfig($))
 
     timer?.cancel()
     timer = $.clock.every(60_000, () => {
       void update($, tick, n => (n ?? 0) + 1)
       void resync($)
-      void loadColors($)
-    })
-
-    pingTimer?.cancel()
-    pingTimer = $.clock.every(PING_MS, () => {
-      void ping($)
+      // A saved edit to the config shows within a minute, a new period included.
+      void applyConfig($)
     })
 
     return next(e)
@@ -305,9 +359,12 @@ export const register: Register = on => {
     const lastPing = (await $.store.get(PING_KEY)) as
       | { at: number; outcome: string }
       | undefined
+    const minutes = await read($, refreshMinutes)
     const pingLine =
       lastPing === undefined
-        ? 'Refresh request: none sent yet (one goes out every 15 minutes while the reading is older than that).'
+        ? minutes === 0
+          ? `Refresh request: switched off (refresh_interval_minutes is 0 in ${CONFIG_FILE}).`
+          : `Refresh request: none sent yet (one goes out every ${minutes} minutes while the reading is older than that).`
         : `Refresh request: ${lastPing.outcome} at ${wallClock(lastPing.at, now)}.`
 
     return { text: `${summaryText(await read($, reading), now)}\n${pingLine}` }
@@ -333,7 +390,7 @@ export const register: Register = on => {
     }
 
     const windows = byUrgency(value.windows)
-    const isStale = now - value.at > STALE_MS
+    const isStale = now - value.at > staleAfterMs(await read($, refreshMinutes))
     // The full form carries each window's reset; drop them when the row is
     // too narrow for it rather than letting the row wrap or truncate.
     const full = windows
@@ -482,10 +539,10 @@ async function resync($: EngineInterface): Promise<void> {
  * limits: it works from session start, touches no conversation and bills next
  * to nothing. Skipped while the reading is fresh anyway.
  */
-async function ping($: EngineInterface): Promise<void> {
+async function ping($: EngineInterface, minutes: number): Promise<void> {
   const now = await $.clock.now()
   const current = await read($, reading)
-  if (current !== null && now - current.at < PING_MS - 60_000) return
+  if (current !== null && now - current.at < minutes * 60_000 - 60_000) return
 
   const result = await $.model.complete({ model: 'haiku', prompt: '.', maxTokens: 1 })
   const outcome = result.isAnswered ? 'ok' : result.reason

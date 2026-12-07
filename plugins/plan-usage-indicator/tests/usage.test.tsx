@@ -38,11 +38,11 @@ const CONTEXT = { window: 200_000 }
 /** Nothing sits beneath the plugin: each of these stands for the engine. */
 function engine(
   on: On,
-  options?: { stored?: unknown; colors?: () => string },
+  options?: { stored?: unknown; config?: () => string },
 ) {
   const clock = mock.clock(on, { now: NOW })
-  // colors.json beside the mod: absent unless the test supplies one.
-  on('fs.read', () => ({ value: options?.colors?.() ?? '{}' }))
+  // plugin_config.json beside the mod: empty unless the test supplies one.
+  on('fs.read', () => ({ value: options?.config?.() ?? '{}' }))
   mock.store(
     on,
     options?.stored === undefined ? {} : { 'last-reading': options.stored },
@@ -282,12 +282,14 @@ async function colorOfText(ui: { find: Function }, text: RegExp) {
   return (node?.props as { color?: string } | undefined)?.color
 }
 
-test('colors.json sets each option, by palette name or hex code', async ($, on) => {
+test('plugin_config.json sets each colour, by palette name or hex code', async ($, on) => {
   engine(on, {
-    colors: () =>
+    config: () =>
       JSON.stringify({
-        percent: { low: 'Cyan', medium: '#ff8800', high: 'magenta' },
-        countdown: { five_hour: 'gold', seven_day: '#112233' },
+        visual_properties: {
+          percent: { low: 'Cyan', medium: '#ff8800', high: 'magenta' },
+          countdown: { five_hour: 'gold', seven_day: '#112233' },
+        },
       }),
   })
   await measureBoth($)
@@ -303,10 +305,12 @@ test('colors.json sets each option, by palette name or hex code', async ($, on) 
 
 test('a value it cannot read keeps its default; none drops a countdown colour', async ($, on) => {
   engine(on, {
-    colors: () =>
+    config: () =>
       JSON.stringify({
-        percent: { low: 'not-a-colour', high: 42 },
-        countdown: { five_hour: 'none', seven_day: '#12345' },
+        visual_properties: {
+          percent: { low: 'not-a-colour', high: 42 },
+          countdown: { five_hour: 'none', seven_day: '#12345' },
+        },
       }),
   })
   await measureBoth($)
@@ -321,7 +325,7 @@ test('a value it cannot read keeps its default; none drops a countdown colour', 
 })
 
 test('a file that is not JSON leaves every default in place', async ($, on) => {
-  engine(on, { colors: () => '{ this is not json' })
+  engine(on, { config: () => '{ this is not json' })
   await measureBoth($)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -331,17 +335,103 @@ test('a file that is not JSON leaves every default in place', async ($, on) => {
   await ui.unmount()
 })
 
-test('an edit to colors.json shows on the next minute', async ($, on) => {
+test('an edit to plugin_config.json shows on the next minute', async ($, on) => {
   let text = '{}'
-  const clock = engine(on, { colors: () => text })
+  const clock = engine(on, { config: () => text })
   await measureBoth($)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await colorOfText(ui, /^20%$/)).toBe('#4FD96A')
 
-  text = JSON.stringify({ percent: { low: 'pink' } })
+  text = JSON.stringify({ visual_properties: { percent: { low: 'pink' } } })
   await clock.advance(60_000)
 
   expect(await colorOfText(ui, /^20%$/)).toBe('#FF7DB8')
   await ui.unmount()
+})
+
+const MINUTE = 60_000
+
+/** Counts the one-token refresh requests the mod sends. */
+function countRefreshRequests(on: On): { count: () => number } {
+  let sent = 0
+  on('model.complete', () => {
+    sent += 1
+
+    return {
+      value: {
+        isAnswered: true,
+        text: '',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      } as never,
+    }
+  })
+
+  return { count: () => sent }
+}
+
+test('with no config the refresh request goes out every 15 minutes', async ($, on) => {
+  const requests = countRefreshRequests(on)
+  const clock = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await clock.advance(14 * MINUTE)
+  expect(requests.count()).toBe(0)
+  await clock.advance(1 * MINUTE)
+  expect(requests.count()).toBe(1)
+})
+
+test('refresh_interval_minutes sets how often it goes out', async ($, on) => {
+  const requests = countRefreshRequests(on)
+  const clock = engine(on, {
+    config: () => JSON.stringify({ refresh_interval_minutes: 5 }),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await clock.advance(4 * MINUTE)
+  expect(requests.count()).toBe(0)
+  await clock.advance(1 * MINUTE)
+  expect(requests.count()).toBe(1)
+})
+
+test('refresh_interval_minutes of 0 sends no refresh requests', async ($, on) => {
+  const requests = countRefreshRequests(on)
+  const clock = engine(on, {
+    config: () => JSON.stringify({ refresh_interval_minutes: 0 }),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await clock.advance(120 * MINUTE)
+  expect(requests.count()).toBe(0)
+})
+
+for (const bad of [-3, 0.5, 5000, 'soon', null, true]) {
+  test(`an unusable interval (${JSON.stringify(bad)}) keeps the 15-minute default`, async ($, on) => {
+    const requests = countRefreshRequests(on)
+    const clock = engine(on, {
+      config: () => JSON.stringify({ refresh_interval_minutes: bad }),
+    })
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+    await clock.advance(14 * MINUTE)
+    expect(requests.count()).toBe(0)
+    await clock.advance(1 * MINUTE)
+    expect(requests.count()).toBe(1)
+  })
+}
+
+test('a new interval saved in the config takes over within a minute', async ($, on) => {
+  const requests = countRefreshRequests(on)
+  let text = JSON.stringify({ refresh_interval_minutes: 30 })
+  const clock = engine(on, { config: () => text })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await clock.advance(10 * MINUTE)
+  expect(requests.count()).toBe(0)
+
+  text = JSON.stringify({ refresh_interval_minutes: 5 })
+  await clock.advance(1 * MINUTE) // the config is re-read; the 5-minute timer starts here
+  expect(requests.count()).toBe(0)
+  await clock.advance(5 * MINUTE)
+  expect(requests.count()).toBe(1)
 })

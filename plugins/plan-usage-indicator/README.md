@@ -22,8 +22,8 @@ last reading the previous session saw, marked with the time it was taken. An
 account billed through the API reports no windows at all, and the panel says
 so.
 
-Every 15 minutes, when the reading is older than that, the mod sends a
-one-token Haiku request (`$.model.complete`) — the same kind of request the
+Every 15 minutes by default (see [Settings](#settings)), when the reading is
+older than that, the mod sends a one-token Haiku request (`$.model.complete`) — the same kind of request the
 engine makes itself to read the limits — and takes up whatever the engine then
 reports. It touches no conversation and costs next to nothing, but it is a real
 request and keeps going for as long as the session is open. Once a minute the
@@ -31,44 +31,53 @@ band also re-reads the engine's figures for free, so a change made by any other
 means shows within a minute.
 
 The engine reports limits in whole percent points, so a window that has not
-moved a point shows the same number after a refresh. A reading older than 30
-minutes is drawn dim and marked `(as of HH:MM)`. `/plan-usage-indicator` also says when
+moved a point shows the same number after a refresh. A reading older than twice
+the refresh interval (30 minutes by default) is drawn dim and marked `(as of HH:MM)`. `/plan-usage-indicator` also says when
 the last refresh request went out and whether it was answered.
 
 Press `hide` on the row to put it away for the session; `/plan-usage-indicator` brings it
 back.
 
-## Colours
+## Settings
 
-Every colour the mod draws is set in [`colors.json`](colors.json), next to the
-mod:
+Everything adjustable is in [`plugin_config.json`](plugin_config.json), next to
+the mod:
 
 ```json
 {
-  "percent":   { "low": "green", "medium": "yellow", "high": "red" },
-  "countdown": { "five_hour": "lilac", "seven_day": "sky" }
+  "refresh_interval_minutes": 15,
+  "visual_properties": {
+    "percent":   { "low": "green", "medium": "yellow", "high": "red" },
+    "countdown": { "five_hour": "lilac", "seven_day": "sky" }
+  }
 }
 ```
 
-| Option | What it colours | Default |
+| Setting | What it does | Default |
 | --- | --- | --- |
-| `percent.low` | the percent and `%` at 0-50% | `green` |
-| `percent.medium` | the percent and `%` at 51-80% | `yellow` |
-| `percent.high` | the percent and `%` from 81% | `red` |
-| `countdown.five_hour` | the 5-hour reset countdown, e.g. `4h 55m` | `lilac` |
-| `countdown.seven_day` | the weekly reset countdown, e.g. `2d 17h` | `sky` |
+| `refresh_interval_minutes` | how often the mod sends its one-token refresh request: a whole number from 1 to 1440, or `0` for none | `15` |
+| `visual_properties.percent.low` | colour of the percent and `%` at 0-50% | `green` |
+| `visual_properties.percent.medium` | the percent and `%` at 51-80% | `yellow` |
+| `visual_properties.percent.high` | the percent and `%` from 81% | `red` |
+| `visual_properties.countdown.five_hour` | the 5-hour reset countdown, e.g. `4h 55m` | `lilac` |
+| `visual_properties.countdown.seven_day` | the weekly reset countdown, e.g. `2d 17h` | `sky` |
 
-A value is a colour **name** from the list below, or any `#RRGGBB` hex code
-of your own. `none` keeps the normal text colour (countdowns only). Names are
-not case-sensitive. A name that is not in the list (for example one
-from an older version) falls back to the default. A value the mod cannot read falls back to its default, and
-so does a missing or broken file, so a typo never blanks the row.
+`0` switches the refresh request off for good: the row then updates only when
+Claude Code itself reports new figures (after each reply) and through the free
+once-a-minute re-read. A reading is drawn dim after twice the interval, and
+after 30 minutes when the refresh is off.
 
-Save the file and the row picks the change up within a minute; no restart.
+A colour is a **name** from the list below, or any `#RRGGBB` hex code of your
+own. `none` keeps the normal text colour (countdowns only). Names are not
+case-sensitive. A value the mod cannot read, including a name that is not in the
+list, falls back to its default, and so does a missing or broken file, so a typo
+never blanks the row.
+
+Save the file and the mod picks the change up within a minute; no restart.
 
 > Installed from a marketplace, the mod lives in Claude Code's plugin cache and
-> an update replaces `colors.json`. Keep your own copy of your choices, or edit
-> the file again after updating.
+> an update replaces `plugin_config.json`. Keep your own copy of your choices,
+> or edit the file again after updating.
 
 ### The 16 colours
 

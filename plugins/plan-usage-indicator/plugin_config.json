@@ -1,0 +1,7 @@
+{
+  "refresh_interval_minutes": 15,
+  "visual_properties": {
+    "percent":   { "low": "green", "medium": "yellow", "high": "red" },
+    "countdown": { "five_hour": "lilac", "seven_day": "sky" }
+  }
+}
