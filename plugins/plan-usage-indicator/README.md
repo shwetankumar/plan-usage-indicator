@@ -44,6 +44,19 @@ so.
 Press `hide` on the row to put it away for the session; `/plan-usage-indicator` brings it
 back.
 
+## Requirements
+
+Claude Code 2.1.287 or later in the terminal, 2.1.286 or later in the desktop
+app's Code tab, or the VS Code extension 2.1.299 or later, signed in with a
+Claude plan.
+
+## What it reads and sends
+
+It sends nothing: no network requests, no model requests, and it never touches
+your sign-in credentials. It reads the usage figures Claude Code already has and
+its own `plugin_config.json`, and it saves the latest reading in Claude Code's
+local plugin store.
+
 ## Settings
 
 Everything adjustable is in [`plugin_config.json`](plugin_config.json), next to

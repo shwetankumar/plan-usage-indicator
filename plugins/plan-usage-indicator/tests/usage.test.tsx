@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
+import type { TestBody } from 'claude-code/testing'
 
 const BAND = {
   plugin: 'plan-usage-indicator',
@@ -272,7 +273,7 @@ test('only the countdown is coloured: lilac for 5h, light blue for the week', as
 })
 
 /** Two windows at 20% (five_hour) and 90% (seven_day), 3d 5h to the weekly reset. */
-async function measureBoth($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function measureBoth($: Parameters<TestBody>[0]) {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.session.measure({
     context: CONTEXT,
@@ -375,12 +376,12 @@ const savedElsewhere = (percentUsed: number, minutes: number) => ({
 })
 
 /** This session starts and measures 35%. */
-async function startAt35($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function startAt35($: Parameters<TestBody>[0]) {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.session.measure({ context: CONTEXT, rateLimits: fiveHour(35), changed: ['rateLimits'] })
 }
 
-async function bandPercent($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function bandPercent($: Parameters<TestBody>[0]) {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const text = (await ui.find({ type: 'Text', text: /5h/ }))?.text
   await ui.unmount()
