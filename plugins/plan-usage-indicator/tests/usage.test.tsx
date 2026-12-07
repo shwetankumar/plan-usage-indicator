@@ -38,24 +38,36 @@ const CONTEXT = { window: 200_000 }
 /** Nothing sits beneath the plugin: each of these stands for the engine. */
 function engine(
   on: On,
-  options?: { stored?: unknown; config?: () => string },
+  options?: {
+    stored?: unknown
+    config?: () => string
+    /** What the engine reports as the account's windows; none unless supplied. */
+    usage?: () => { kind: string; percentUsed: number; resetsAt?: string }[]
+  },
 ) {
   const clock = mock.clock(on, { now: NOW })
   // plugin_config.json beside the mod: empty unless the test supplies one.
   on('fs.read', () => ({ value: options?.config?.() ?? '{}' }))
-  mock.store(
-    on,
-    options?.stored === undefined ? {} : { 'last-reading': options.stored },
+  // The store file every session shares: a test writes to `saved` to stand for
+  // another session saving a reading.
+  const saved = new Map<string, unknown>(
+    options?.stored === undefined ? [] : [['last-reading', options.stored]],
   )
+  on('store.get', (_, e) => ({ value: saved.get(e.key) }))
+  on('store.set', (_, e) => {
+    saved.set(e.key, e.value)
+
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'plan-usage-indicator' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.usage', () => ({
-    value: { startedAt: NOW, context: CONTEXT, rateLimits: [] },
+    value: { startedAt: NOW, context: CONTEXT, rateLimits: options?.usage?.() ?? [] },
   }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
 
-  return clock
+  return { advance: (ms: number) => clock.advance(ms), saved }
 }
 
 test('the band shows each window and when it resets', async ($, on) => {
@@ -352,86 +364,159 @@ test('an edit to plugin_config.json shows on the next minute', async ($, on) => 
 
 const MINUTE = 60_000
 
-/** Counts the one-token refresh requests the mod sends. */
-function countRefreshRequests(on: On): { count: () => number } {
+const fiveHour = (percentUsed: number) => [
+  { kind: 'five_hour', percentUsed, resetsAt: RESETS },
+]
+
+/** What another session saves after one of its replies, `minutes` from now. */
+const savedElsewhere = (percentUsed: number, minutes: number) => ({
+  windows: fiveHour(percentUsed),
+  at: NOW + minutes * MINUTE,
+})
+
+/** This session starts and measures 35%. */
+async function startAt35($: Parameters<Parameters<typeof test>[1]>[0]) {
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.session.measure({ context: CONTEXT, rateLimits: fiveHour(35), changed: ['rateLimits'] })
+}
+
+async function bandPercent($: Parameters<Parameters<typeof test>[1]>[0]) {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const text = (await ui.find({ type: 'Text', text: /5h/ }))?.text
+  await ui.unmount()
+
+  return /5h (\S+%)/.exec(text ?? '')?.[1]
+}
+
+test('a newer reading from another session is picked up every 15 minutes', async ($, on) => {
+  const engineSide = engine(on, { usage: () => fiveHour(35) })
+  await startAt35($)
+
+  engineSide.saved.set('last-reading', savedElsewhere(50, 5))
+  await engineSide.advance(14 * MINUTE)
+  expect(await bandPercent($)).toBe('35%')
+  await engineSide.advance(1 * MINUTE)
+  expect(await bandPercent($)).toBe('50%')
+})
+
+test('an idle session never writes its own older figures over a newer reading', async ($, on) => {
+  const engineSide = engine(on, { usage: () => fiveHour(35) })
+  await startAt35($)
+
+  engineSide.saved.set('last-reading', savedElsewhere(50, 5))
+  await engineSide.advance(60 * MINUTE)
+
+  expect(await bandPercent($)).toBe('50%')
+  expect(engineSide.saved.get('last-reading')).toEqual(savedElsewhere(50, 5))
+})
+
+test('an older saved reading does not replace a newer one', async ($, on) => {
+  const engineSide = engine(on)
+  await startAt35($)
+
+  engineSide.saved.set('last-reading', savedElsewhere(5, -60))
+  await engineSide.advance(15 * MINUTE)
+
+  expect(await bandPercent($)).toBe('35%')
+})
+
+test('a new session starts from the saved reading, not its own older figures', async ($, on) => {
+  engine(on, { stored: savedElsewhere(50, 0), usage: () => fiveHour(35) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  expect(await bandPercent($)).toBe('50%')
+})
+
+test('refreshing never makes a model request', async ($, on) => {
   let sent = 0
   on('model.complete', () => {
     sent += 1
 
-    return {
-      value: {
-        isAnswered: true,
-        text: '',
-        usage: { input_tokens: 1, output_tokens: 1 },
-      } as never,
-    }
+    return { value: { isAnswered: true, text: '', usage: {} } as never }
   })
+  const engineSide = engine(on, { usage: () => fiveHour(35) })
+  await startAt35($)
 
-  return { count: () => sent }
-}
+  await engineSide.advance(120 * MINUTE)
+  await $.command.run(typed('refresh'))
 
-test('with no config the refresh request goes out every 15 minutes', async ($, on) => {
-  const requests = countRefreshRequests(on)
-  const clock = engine(on)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-
-  await clock.advance(14 * MINUTE)
-  expect(requests.count()).toBe(0)
-  await clock.advance(1 * MINUTE)
-  expect(requests.count()).toBe(1)
+  expect(sent).toBe(0)
 })
 
-test('refresh_interval_minutes sets how often it goes out', async ($, on) => {
-  const requests = countRefreshRequests(on)
-  const clock = engine(on, {
+test('refresh_interval_minutes sets how often it looks', async ($, on) => {
+  const engineSide = engine(on, {
     config: () => JSON.stringify({ refresh_interval_minutes: 5 }),
   })
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await startAt35($)
 
-  await clock.advance(4 * MINUTE)
-  expect(requests.count()).toBe(0)
-  await clock.advance(1 * MINUTE)
-  expect(requests.count()).toBe(1)
+  engineSide.saved.set('last-reading', savedElsewhere(50, 1))
+  await engineSide.advance(4 * MINUTE)
+  expect(await bandPercent($)).toBe('35%')
+  await engineSide.advance(1 * MINUTE)
+  expect(await bandPercent($)).toBe('50%')
 })
 
-test('refresh_interval_minutes of 0 sends no refresh requests', async ($, on) => {
-  const requests = countRefreshRequests(on)
-  const clock = engine(on, {
+test('refresh_interval_minutes of 0 looks only when asked', async ($, on) => {
+  const engineSide = engine(on, {
     config: () => JSON.stringify({ refresh_interval_minutes: 0 }),
   })
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await startAt35($)
 
-  await clock.advance(120 * MINUTE)
-  expect(requests.count()).toBe(0)
+  engineSide.saved.set('last-reading', savedElsewhere(50, 1))
+  await engineSide.advance(120 * MINUTE)
+  expect(await bandPercent($)).toBe('35%')
+
+  const ran = await $.command.run(typed('  Refresh '))
+  expect(ran.text).toContain('Picked up a newer reading saved by another session.')
+  expect(ran.text).toContain('5-hour limit: 50% used')
+  expect(await bandPercent($)).toBe('50%')
+})
+
+test('refresh says so when no other session has anything newer', async ($, on) => {
+  engine(on)
+  await startAt35($)
+
+  const ran = await $.command.run(typed('refresh'))
+
+  expect(ran.text).toContain('No newer reading from another session.')
+  expect(ran.text).toContain('5-hour limit: 35% used')
 })
 
 for (const bad of [-3, 0.5, 5000, 'soon', null, true]) {
   test(`an unusable interval (${JSON.stringify(bad)}) keeps the 15-minute default`, async ($, on) => {
-    const requests = countRefreshRequests(on)
-    const clock = engine(on, {
+    const engineSide = engine(on, {
       config: () => JSON.stringify({ refresh_interval_minutes: bad }),
     })
-    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await startAt35($)
 
-    await clock.advance(14 * MINUTE)
-    expect(requests.count()).toBe(0)
-    await clock.advance(1 * MINUTE)
-    expect(requests.count()).toBe(1)
+    engineSide.saved.set('last-reading', savedElsewhere(50, 1))
+    await engineSide.advance(14 * MINUTE)
+    expect(await bandPercent($)).toBe('35%')
+    await engineSide.advance(1 * MINUTE)
+    expect(await bandPercent($)).toBe('50%')
   })
 }
 
 test('a new interval saved in the config takes over within a minute', async ($, on) => {
-  const requests = countRefreshRequests(on)
   let text = JSON.stringify({ refresh_interval_minutes: 30 })
-  const clock = engine(on, { config: () => text })
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const engineSide = engine(on, { config: () => text })
+  await startAt35($)
+  engineSide.saved.set('last-reading', savedElsewhere(50, 1))
 
-  await clock.advance(10 * MINUTE)
-  expect(requests.count()).toBe(0)
-
+  await engineSide.advance(10 * MINUTE)
   text = JSON.stringify({ refresh_interval_minutes: 5 })
-  await clock.advance(1 * MINUTE) // the config is re-read; the 5-minute timer starts here
-  expect(requests.count()).toBe(0)
-  await clock.advance(5 * MINUTE)
-  expect(requests.count()).toBe(1)
+  await engineSide.advance(1 * MINUTE) // the config is re-read; the 5-minute timer starts here
+  expect(await bandPercent($)).toBe('35%')
+  await engineSide.advance(5 * MINUTE)
+  expect(await bandPercent($)).toBe('50%')
 })
+
+/** `/plan-usage-indicator <args>` as typed in the composer. */
+function typed(args: string) {
+  return {
+    command: 'plan-usage-indicator',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 120 },
+  } as const
+}

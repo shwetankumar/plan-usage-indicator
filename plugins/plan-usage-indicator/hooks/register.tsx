@@ -4,19 +4,14 @@ import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 import type { Colors, UsageReading, UsageWindow } from '../types'
 
 const PANE = 'plan-usage-indicator'
+/** The newest reading any session on this machine has saved. */
 const STORE_KEY = 'last-reading'
-const PING_KEY = 'last-ping'
 const CONFIG_FILE = 'plugin_config.json'
 const DEFAULT_REFRESH_MINUTES = 15
 const MAX_REFRESH_MINUTES = 24 * 60
 
-/**
- * A reading older than two refresh periods is drawn dim: the account may have
- * moved on. With the refresh switched off (0) the default period is assumed.
- */
-function staleAfterMs(refreshMinutes: number): number {
-  return 2 * (refreshMinutes === 0 ? DEFAULT_REFRESH_MINUTES : refreshMinutes) * 60_000
-}
+/** A reading older than this is drawn dim: the account may have moved on. */
+const STALE_MS = 30 * 60 * 1000
 
 // Change the tag when a reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
@@ -28,7 +23,7 @@ const reading = atom(
 /** Bumped on a timer so the "resets in ..." countdowns stay honest. */
 const tick = atom({ plugin: 'plan-usage-indicator', key: 'tick' } as const, 0)
 const isHidden = atom({ plugin: 'plan-usage-indicator', key: 'isHidden' } as const, false)
-/** The refresh period in minutes from the config file; 0 means no refresh requests. */
+/** How often, in minutes, to look for a newer saved reading; 0 means only when asked. */
 const refreshMinutes = atom(
   { plugin: 'plan-usage-indicator', key: 'refreshMinutes' } as const,
   DEFAULT_REFRESH_MINUTES,
@@ -114,20 +109,20 @@ const DEFAULT_COLORS: Colors = resolveColors({})
 const colors = atom({ plugin: 'plan-usage-indicator', key: 'colors' } as const, DEFAULT_COLORS)
 
 /**
- * `refresh_interval_minutes`: a whole number of minutes from 1 to 1440, or 0 for
- * no refresh requests at all. Anything else keeps the default.
+ * `refresh_interval_minutes`: a whole number of minutes from 1 to 1440, or 0 to
+ * look only when asked. Anything else keeps the default.
  */
-let pingTimer: { cancel: () => void } | undefined
+let shareTimer: { cancel: () => void } | undefined
 let armedMinutes: number | undefined
 
-/** (Re)starts the refresh timer for a period; 0 leaves it off. */
+/** (Re)starts the look for newer saved readings; 0 leaves it off. */
 function arm($: EngineInterface, minutes: number): void {
-  pingTimer?.cancel()
-  pingTimer = undefined
+  shareTimer?.cancel()
+  shareTimer = undefined
   armedMinutes = minutes
   if (minutes > 0) {
-    pingTimer = $.clock.every(minutes * 60_000, () => {
-      void ping($, minutes)
+    shareTimer = $.clock.every(minutes * 60_000, () => {
+      void takeShared($)
     })
   }
 }
@@ -311,17 +306,17 @@ export const register: Register = on => {
     await $.command.register({
       name: 'plan-usage-indicator',
       description: "Show how much of your Claude plan's limits you have used",
+      argumentHint: '[refresh]',
     })
 
-    // Seed from this session if a response has already reported the windows,
-    // else from what the last session stored, so the band is never blank.
-    const live = await $.session.usage()
-    if (live.rateLimits.length > 0) {
-      await keep($, live.rateLimits, await $.clock.now())
-    } else {
-      const stored = (await $.store.get(STORE_KEY)) as UsageReading | undefined
-      if (stored !== undefined && Array.isArray(stored.windows)) {
-        await update($, reading, () => stored)
+    // Seed from the newest saved reading, which every session writes after its
+    // replies; this session's own figures only stand in when nothing is saved,
+    // as they may be older than what another session saw since.
+    await takeShared($)
+    if ((await read($, reading)) === null) {
+      const live = await $.session.usage()
+      if (live.rateLimits.length > 0) {
+        await keep($, live.rateLimits, await $.clock.now())
       }
     }
 
@@ -330,7 +325,6 @@ export const register: Register = on => {
     timer?.cancel()
     timer = $.clock.every(60_000, () => {
       void update($, tick, n => (n ?? 0) + 1)
-      void resync($)
       // A saved edit to the config shows within a minute, a new period included.
       void applyConfig($)
     })
@@ -348,26 +342,28 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'plan-usage-indicator' }, async $ => {
+  on('command.run', { command: 'plan-usage-indicator' }, async ($, e) => {
     await update($, isHidden, () => false)
+    if (e.args.trim().toLowerCase() === 'refresh') {
+      return { text: await refreshNow($) }
+    }
+
     const opened = await $.ui.open({ id: PANE, title: 'Plan usage' })
     if (!opened.isPlaced) {
       $.ui.log(`plan-usage-indicator: the pane is not drawn (${opened.reason})`)
     }
 
     const now = await $.clock.now()
-    const lastPing = (await $.store.get(PING_KEY)) as
-      | { at: number; outcome: string }
-      | undefined
     const minutes = await read($, refreshMinutes)
-    const pingLine =
-      lastPing === undefined
-        ? minutes === 0
-          ? `Refresh request: switched off (refresh_interval_minutes is 0 in ${CONFIG_FILE}).`
-          : `Refresh request: none sent yet (one goes out every ${minutes} minutes while the reading is older than that).`
-        : `Refresh request: ${lastPing.outcome} at ${wallClock(lastPing.at, now)}.`
+    const how =
+      minutes === 0
+        ? 'Automatic refresh: off.'
+        : `Automatic refresh: every ${minutes} min, from readings your sessions save.`
 
-    return { text: `${summaryText(await read($, reading), now)}\n${pingLine}` }
+    return {
+      text: `${summaryText(await read($, reading), now)}
+${how} "/plan-usage-indicator refresh" checks now.`,
+    }
   })
 
   // The always-on line, one row above the prompt.
@@ -390,7 +386,7 @@ export const register: Register = on => {
     }
 
     const windows = byUrgency(value.windows)
-    const isStale = now - value.at > staleAfterMs(await read($, refreshMinutes))
+    const isStale = now - value.at > STALE_MS
     // The full form carries each window's reset; drop them when the row is
     // too narrow for it rather than letting the row wrap or truncate.
     const full = windows
@@ -507,53 +503,35 @@ export const register: Register = on => {
   })
 }
 
-function sameWindows(a: UsageWindow[], b: readonly SessionRateLimit[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((w, i) => {
-      const o = b[i]
-
-      return (
-        o !== undefined &&
-        w.kind === o.kind &&
-        w.percentUsed === o.percentUsed &&
-        w.resetsAt === o.resetsAt
-      )
-    })
-  )
-}
-
-/** Takes up what the engine knows when it differs from the band: free, no request. */
-async function resync($: EngineInterface): Promise<void> {
-  const usage = await $.session.usage()
-  if (usage.rateLimits.length === 0) return
-
-  const current = await read($, reading)
-  if (current !== null && sameWindows(current.windows, usage.rateLimits)) return
-
-  await keep($, usage.rateLimits, await $.clock.now())
-}
-
 /**
- * A one-token Haiku request, the same kind the engine makes itself to read the
- * limits: it works from session start, touches no conversation and bills next
- * to nothing. Skipped while the reading is fresh anyway.
+ * Takes up the saved reading when it is newer than the one on show: what another
+ * session measured since. Reads a file, makes no request. Resolves whether it did.
  */
-async function ping($: EngineInterface, minutes: number): Promise<void> {
-  const now = await $.clock.now()
-  const current = await read($, reading)
-  if (current !== null && now - current.at < minutes * 60_000 - 60_000) return
-
-  const result = await $.model.complete({ model: 'haiku', prompt: '.', maxTokens: 1 })
-  const outcome = result.isAnswered ? 'ok' : result.reason
-  await $.store.set(PING_KEY, { at: now, outcome })
-  if (outcome !== 'ok' && outcome !== 'empty-reply') {
-    $.ui.log(`plan-usage-indicator: the refresh request failed (${outcome})`)
-
-    return
+async function takeShared($: EngineInterface): Promise<boolean> {
+  const saved = (await $.store.get(STORE_KEY)) as UsageReading | undefined
+  if (saved === undefined || !Array.isArray(saved.windows) || typeof saved.at !== 'number') {
+    return false
   }
 
-  await resync($)
+  const current = await read($, reading)
+  if (current !== null && saved.at <= current.at) return false
+
+  await update($, reading, () => saved)
+
+  return true
+}
+
+/** `/plan-usage-indicator refresh`: looks for a newer saved reading now. */
+async function refreshNow($: EngineInterface): Promise<string> {
+  const isNewer = await takeShared($)
+  const value = await read($, reading)
+  const now = await $.clock.now()
+  const found = isNewer
+    ? 'Picked up a newer reading saved by another session.'
+    : 'No newer reading from another session. Send a message to measure again.'
+
+  return `${found}
+${summaryText(value, now)}`
 }
 
 /** Writes a reading to the session's state and to the store for next time. */
