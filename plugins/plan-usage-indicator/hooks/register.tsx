@@ -3,7 +3,7 @@ import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
 import type { Colors, UsageReading, UsageWindow } from '../types'
 
-const PANE = 'plan-usage'
+const PANE = 'plan-usage-indicator'
 const STORE_KEY = 'last-reading'
 const PING_KEY = 'last-ping'
 const PING_MS = 15 * 60 * 1000
@@ -13,13 +13,13 @@ const STALE_MS = 2 * PING_MS
 // Change the tag when a reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const reading = atom(
-  { plugin: 'plan-usage', key: 'reading' } as const,
+  { plugin: 'plan-usage-indicator', key: 'reading' } as const,
   null,
   { shape: 'reading-1' },
 )
 /** Bumped on a timer so the "resets in ..." countdowns stay honest. */
-const tick = atom({ plugin: 'plan-usage', key: 'tick' } as const, 0)
-const isHidden = atom({ plugin: 'plan-usage', key: 'isHidden' } as const, false)
+const tick = atom({ plugin: 'plan-usage-indicator', key: 'tick' } as const, 0)
+const isHidden = atom({ plugin: 'plan-usage-indicator', key: 'isHidden' } as const, false)
 
 /**
  * The 32 colours colors.json may name, around the spectrum and all light enough
@@ -111,7 +111,7 @@ function resolveColors(raw: unknown): Colors {
 }
 
 const DEFAULT_COLORS: Colors = resolveColors({})
-const colors = atom({ plugin: 'plan-usage', key: 'colors' } as const, DEFAULT_COLORS)
+const colors = atom({ plugin: 'plan-usage-indicator', key: 'colors' } as const, DEFAULT_COLORS)
 
 /** Reads colors.json beside the mod; a missing or broken file leaves the defaults. */
 async function loadColors($: EngineInterface): Promise<void> {
@@ -267,7 +267,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'plan-usage',
+      name: 'plan-usage-indicator',
       description: "Show how much of your Claude plan's limits you have used",
     })
 
@@ -310,11 +310,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'plan-usage' }, async $ => {
+  on('command.run', { command: 'plan-usage-indicator' }, async $ => {
     await update($, isHidden, () => false)
     const opened = await $.ui.open({ id: PANE, title: 'Plan usage' })
     if (!opened.isPlaced) {
-      $.ui.log(`plan-usage: the pane is not drawn (${opened.reason})`)
+      $.ui.log(`plan-usage-indicator: the pane is not drawn (${opened.reason})`)
     }
 
     const now = await $.clock.now()
@@ -358,7 +358,7 @@ export const register: Register = on => {
     const isRoomy = full.length + 22 <= room
 
     return (
-      <Box key="plan-usage-band" gap={1}>
+      <Box key="plan-usage-indicator-band" gap={1}>
         <Text dimColor>Plan</Text>
         {windows.map(window => {
           const reset = resetParts(window, now, false)
@@ -507,7 +507,7 @@ async function ping($: EngineInterface): Promise<void> {
   const outcome = result.isAnswered ? 'ok' : result.reason
   await $.store.set(PING_KEY, { at: now, outcome })
   if (outcome !== 'ok' && outcome !== 'empty-reply') {
-    $.ui.log(`plan-usage: the refresh request failed (${outcome})`)
+    $.ui.log(`plan-usage-indicator: the refresh request failed (${outcome})`)
 
     return
   }

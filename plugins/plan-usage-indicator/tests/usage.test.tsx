@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 const BAND = {
-  plugin: 'plan-usage',
+  plugin: 'plan-usage-indicator',
   component: 'AbovePrompt',
   requestId: 'band',
   props: {
@@ -17,9 +17,9 @@ const BAND = {
 } as const
 
 const PANE = {
-  plugin: 'plan-usage',
+  plugin: 'plan-usage-indicator',
   component: 'Pane',
-  requestId: 'plan-usage',
+  requestId: 'plan-usage-indicator',
   props: {
     title: 'Plan usage',
     isFocused: false,
@@ -47,7 +47,7 @@ function engine(
     on,
     options?.stored === undefined ? {} : { 'last-reading': options.stored },
   )
-  on('command.register', () => ({ value: { command: 'plan-usage' } }))
+  on('command.register', () => ({ value: { command: 'plan-usage-indicator' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.usage', () => ({
     value: { startedAt: NOW, context: CONTEXT, rateLimits: [] },
@@ -179,7 +179,7 @@ test('a reading an earlier version stored is declined', async ($, on) => {
   engine(on)
   // What the code before this edit wrote stays through the reload: a reading
   // with no `at`, stored under no shape tag.
-  on('state.get', { plugin: 'plan-usage', key: 'reading' }, () => ({
+  on('state.get', { plugin: 'plan-usage-indicator', key: 'reading' }, () => ({
     value: { value: { windows: [{ kind: 'five_hour', percentUsed: 9 }] }, version: 1 },
   }))
 
@@ -202,7 +202,7 @@ test('the command reports every window as text', async ($, on) => {
   })
 
   const ran = await $.command.run({
-    command: 'plan-usage',
+    command: 'plan-usage-indicator',
     args: '',
     origin: { kind: 'composer' },
     presentation: { isFullscreen: false, columns: 120 },

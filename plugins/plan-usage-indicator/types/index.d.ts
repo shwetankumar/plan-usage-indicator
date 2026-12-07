@@ -22,7 +22,7 @@ export type Colors = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'plan-usage': {
+    'plan-usage-indicator': {
       reading: Shaped<UsageReading | null>
       tick: number
       isHidden: boolean

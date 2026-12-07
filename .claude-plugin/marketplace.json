@@ -1,11 +1,11 @@
 {
-  "name": "plan-usage",
-  "owner": { "name": "plan-usage" },
+  "name": "plan-usage-indicator",
+  "owner": { "name": "plan-usage-indicator" },
   "description": "A Claude Code mod that keeps your plan usage and reset times on screen.",
   "plugins": [
     {
-      "name": "plan-usage",
-      "source": "./plugins/plan-usage",
+      "name": "plan-usage-indicator",
+      "source": "./plugins/plan-usage-indicator",
       "description": "Always shows how much of your Claude plan's rate-limit windows you've used (colour-coded) and when each one resets."
     }
   ]
