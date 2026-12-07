@@ -1,6 +1,6 @@
-# plan-usage
+# claude-plan-usage
 
-A Claude Code mod that keeps your Claude plan usage on screen: a row above the prompt
+This repository holds **plan-usage**, a Claude Code mod that keeps your Claude plan usage on screen: a row above the prompt
 with the percent used (green / yellow / red) and the reset countdown for the 5-hour
 and weekly windows.
 
@@ -14,7 +14,9 @@ In Claude Code:
 ```
 
 Restart Claude Code. Or, without GitHub: copy `plugins/plan-usage` to
-`~/.claude/skills/plan-usage/` and restart.
+`~/.claude/skills/plan-usage/` and restart. The repository is
+`claude-plan-usage`; the mod and its `/plan-usage` command keep the name
+`plan-usage`.
 
 Details, behaviour and caveats: [plugins/plan-usage/README.md](plugins/plan-usage/README.md).
 
