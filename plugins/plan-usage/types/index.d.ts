@@ -13,12 +13,20 @@ export type UsageReading = {
   at: number
 }
 
+/** The colours in use, every name already resolved to a `#RRGGBB` value. */
+export type Colors = {
+  percent: { low: string; medium: string; high: string }
+  /** By window kind; a kind with no entry keeps the default text colour. */
+  countdown: Record<string, string>
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'plan-usage': {
       reading: Shaped<UsageReading | null>
       tick: number
       isHidden: boolean
+      colors: Colors
     }
   }
 }

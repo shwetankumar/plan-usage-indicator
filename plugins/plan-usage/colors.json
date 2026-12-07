@@ -1,0 +1,15 @@
+{
+  "_help": "Edit the values, save, and the row picks them up within a minute. Use a colour name from the README's list of 32, or any #RRGGBB hex code. Use none to keep the normal text colour (countdown only). A value it cannot read falls back to its default.",
+
+  "percent": {
+    "low": "green",
+    "medium": "yellow",
+    "high": "red"
+  },
+
+  "countdown": {
+    "five_hour": "lilac",
+    "seven_day": "sky",
+    "spend_limit": "none"
+  }
+}

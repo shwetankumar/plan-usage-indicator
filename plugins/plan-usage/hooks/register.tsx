@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { Color, EngineInterface, Register, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
-import type { UsageReading, UsageWindow } from '../types'
+import type { Colors, UsageReading, UsageWindow } from '../types'
 
 const PANE = 'plan-usage'
 const STORE_KEY = 'last-reading'
@@ -20,6 +20,113 @@ const reading = atom(
 /** Bumped on a timer so the "resets in ..." countdowns stay honest. */
 const tick = atom({ plugin: 'plan-usage', key: 'tick' } as const, 0)
 const isHidden = atom({ plugin: 'plan-usage', key: 'isHidden' } as const, false)
+
+/**
+ * The 32 colours colors.json may name, around the spectrum and all light enough
+ * to read on a dark background. Keep this list and the README's table the same.
+ */
+const PALETTE: Readonly<Record<string, string>> = {
+  red: '#FF5C5C',
+  coral: '#FF7F66',
+  peach: '#FFB59E',
+  orange: '#FF9A4D',
+  amber: '#FFB84D',
+  gold: '#FFD24D',
+  yellow: '#FFEB5C',
+  lemon: '#E4F25C',
+  lime: '#BFEF4D',
+  chartreuse: '#96E84D',
+  green: '#4FD96A',
+  mint: '#8CF0B4',
+  emerald: '#34D399',
+  aquamarine: '#7FF0D4',
+  turquoise: '#40E0D0',
+  cyan: '#4DD8F0',
+  sky: '#6CB4EE',
+  azure: '#5C9DFF',
+  blue: '#6C84FF',
+  periwinkle: '#8C8CFF',
+  indigo: '#8F78FF',
+  violet: '#A57CFF',
+  purple: '#BB80F2',
+  lilac: '#C8A2C8',
+  orchid: '#E08AEA',
+  magenta: '#FF6EDC',
+  pink: '#FF7DB8',
+  rose: '#FF6B8E',
+  white: '#F5F5F5',
+  silver: '#C0C4CC',
+  gray: '#9AA0A6',
+  sand: '#E6D3A3',
+}
+
+/** What colors.json holds when it is missing or a value in it cannot be read. */
+const DEFAULT_CHOICES = {
+  percent: { low: 'green', medium: 'yellow', high: 'red' },
+  countdown: { five_hour: 'lilac', seven_day: 'sky' },
+} as const
+
+/** A palette name or `#RRGGBB` as a `#RRGGBB`; undefined for anything else. */
+function toHex(choice: unknown): string | undefined {
+  if (typeof choice !== 'string') return undefined
+
+  const text = choice.trim()
+  if (/^#[0-9a-f]{6}$/i.test(text)) return text.toUpperCase()
+
+  return PALETTE[text.toLowerCase()]
+}
+
+/** colors.json's parsed text as the colours in use: each bad or missing value keeps its default. */
+function resolveColors(raw: unknown): Colors {
+  const file = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  const asRecord = (value: unknown): Record<string, unknown> =>
+    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const percent = asRecord(file['percent'])
+  const countdown = asRecord(file['countdown'])
+  const pick = (value: unknown, fallback: string): string =>
+    toHex(value) ?? (toHex(fallback) as string)
+
+  const countdownColors: Record<string, string> = {}
+  const kinds = new Set([...Object.keys(DEFAULT_CHOICES.countdown), ...Object.keys(countdown)])
+  for (const kind of kinds) {
+    if (kind === '_help') continue
+    const chosen = countdown[kind]
+    const fallback = (DEFAULT_CHOICES.countdown as Record<string, string | undefined>)[kind]
+    // "none" keeps the normal text colour; so does an unreadable value for a kind with no default.
+    const hex =
+      typeof chosen === 'string' && chosen.trim().toLowerCase() === 'none'
+        ? undefined
+        : (toHex(chosen) ?? (fallback === undefined ? undefined : toHex(fallback)))
+    if (hex !== undefined) countdownColors[kind] = hex
+  }
+
+  return {
+    percent: {
+      low: pick(percent['low'], DEFAULT_CHOICES.percent.low),
+      medium: pick(percent['medium'], DEFAULT_CHOICES.percent.medium),
+      high: pick(percent['high'], DEFAULT_CHOICES.percent.high),
+    },
+    countdown: countdownColors,
+  }
+}
+
+const DEFAULT_COLORS: Colors = resolveColors({})
+const colors = atom({ plugin: 'plan-usage', key: 'colors' } as const, DEFAULT_COLORS)
+
+/** Reads colors.json beside the mod; a missing or broken file leaves the defaults. */
+async function loadColors($: EngineInterface): Promise<void> {
+  let next = DEFAULT_COLORS
+  try {
+    next = resolveColors(JSON.parse(await $.fs.read(`${$.plugin.root}/colors.json`)))
+  } catch {
+    // no file, or not JSON: the defaults stand
+  }
+
+  const current = await read($, colors)
+  if (JSON.stringify(current) !== JSON.stringify(next)) {
+    await update($, colors, () => next)
+  }
+}
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -45,13 +152,13 @@ function percentText(percentUsed: number): string {
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`
 }
 
-/** Green up to 50%, yellow 51-80%, red from 81%, judged on the whole percent shown. */
-function levelColor(percentUsed: number): Color {
+/** Low up to 50%, medium 51-80%, high from 81%, judged on the whole percent shown. */
+function levelColor(percentUsed: number, palette: Colors): string {
   const whole = Math.round(percentUsed)
-  if (whole >= 81) return 'error'
-  if (whole >= 51) return 'warning'
+  if (whole >= 81) return palette.percent.high
+  if (whole >= 51) return palette.percent.medium
 
-  return 'success'
+  return palette.percent.low
 }
 
 /** `2h 14m`, `3d 4h`, `6m`. */
@@ -95,15 +202,9 @@ function resetAt(window: UsageWindow): number | null {
 /** A reset line in three runs; `span` is the countdown, drawn in its own colour. */
 type ResetText = { lead: string; span: string; tail: string }
 
-const LILAC = '#C8A2C8'
-const LIGHT_BLUE = '#6CB4EE'
-
-/** The countdown's colour: lilac for the 5-hour window, light blue for the weekly one. */
-function countdownColor(kind: string): Color | undefined {
-  if (kind === 'five_hour') return LILAC
-  if (kind === 'seven_day') return LIGHT_BLUE
-
-  return undefined
+/** The countdown's colour for a window kind; none keeps the normal text colour. */
+function countdownColor(kind: string, palette: Colors): string | undefined {
+  return palette.countdown[kind]
 }
 
 function resetParts(window: UsageWindow, now: number, isLong: boolean): ResetText {
@@ -182,10 +283,13 @@ export const register: Register = on => {
       }
     }
 
+    await loadColors($)
+
     timer?.cancel()
     timer = $.clock.every(60_000, () => {
       void update($, tick, n => (n ?? 0) + 1)
       void resync($)
+      void loadColors($)
     })
 
     pingTimer?.cancel()
@@ -233,6 +337,7 @@ export const register: Register = on => {
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const now = await $.clock.now()
+    const palette = await read($, colors)
     const room = e.props.bodyColumns
 
     if (value === null || value.windows.length === 0) {
@@ -261,12 +366,12 @@ export const register: Register = on => {
           return (
             <Text key={window.kind} dimColor={isStale} tabular>
               {shortLabel(window.kind)}{' '}
-              <Text color={isStale ? undefined : levelColor(window.percentUsed)}>
+              <Text color={isStale ? undefined : levelColor(window.percentUsed, palette)}>
                 {percentText(window.percentUsed)}
               </Text>
               {isRoomy && ` · ${reset.lead}`}
               {isRoomy && reset.span !== '' && (
-                <Text color={isStale ? undefined : countdownColor(window.kind)}>
+                <Text color={isStale ? undefined : countdownColor(window.kind, palette)}>
                   {reset.span}
                 </Text>
               )}
@@ -295,6 +400,7 @@ export const register: Register = on => {
     const value = await read($, reading)
     void (await read($, tick))
     const now = await $.clock.now()
+    const palette = await read($, colors)
 
     if (value === null || value.windows.length === 0) {
       return (
@@ -315,7 +421,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={isGlance ? 0 : 1}>
         {windows.map(window => {
-          const color = levelColor(window.percentUsed)
+          const color = levelColor(window.percentUsed, palette)
           const reset = resetParts(window, now, true)
           const filled = Math.max(
             window.percentUsed > 0 ? 1 : 0,
@@ -341,7 +447,7 @@ export const register: Register = on => {
               <Text dimColor>
                 {reset.lead}
                 {reset.span !== '' && (
-                  <Text color={countdownColor(window.kind)}>{reset.span}</Text>
+                  <Text color={countdownColor(window.kind, palette)}>{reset.span}</Text>
                 )}
                 {reset.tail}
               </Text>
