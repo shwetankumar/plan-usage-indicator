@@ -1,0 +1,123 @@
+plan-usage-indicator - release notes
+====================================
+
+Newest first. The codes in [brackets] are the Git commits.
+
+
+0.3.1 - 7 December 2026
+-----------------------
+
+[9c6019b]
+- When Anthropic refuses a live check because there have been too many
+  (HTTP 429), the mod stops asking, in every session, for as long as the
+  refusal says (between 1 and 30 minutes), or 5 minutes if it does not say.
+- The details panel, the Refresh button and "/plan-usage-indicator refresh"
+  say when to try again. Figures still update after each reply.
+
+
+0.3.0 - 7 December 2026
+-----------------------
+
+[e8b9a57]
+
+Note: from this version the mod makes network requests, to two addresses at
+Anthropic (your usage figures and your plan's name). Neither is a documented
+API. Set "live_refresh": false in plugin_config.json to send nothing.
+
+Live figures
+- The mod now asks Anthropic for your current figures, which includes use on
+  claude.ai and other computers. It does so when you open details, on
+  "refresh", every 15 minutes when nothing newer has arrived, and just after
+  a compaction. This is not a model request.
+- New setting "live_refresh" (default true).
+
+The row above the prompt
+- Shows how full this session's context is, for example (ctx 42%).
+- Stays on one line, dropping "resets in" and then the countdowns when the
+  window is narrow.
+- More space between the figures and the details / hide buttons.
+
+The details panel
+- Your current plan at the top (N/A if there is none or it is unknown).
+- A pace line under each limit, comparing your use with an even rate.
+- Where the weekly limit went: Claude Code, Cowork and chats.
+- This session's context and how many tokens are left before it compacts.
+- Refresh and Compact buttons. Compact asks for a second press, and both give
+  way to an elapsed-time line while one is running.
+
+Other
+- New colour setting for the context figure (default peach). Peach replaces
+  gold in the 16-colour palette.
+- New screenshots of the row and the details panel.
+
+
+0.2.2 - 7 December 2026
+-----------------------
+
+[53d4533]
+- Added a plugin icon and author.
+- README: requirements, and what the mod reads and sends.
+- Fixed a type error in the tests.
+
+[afbf330]
+- README: the icon is shown beside the title.
+
+
+0.2.1 - 7 December 2026
+-----------------------
+
+[4fbaafd]
+- Opening details first picks up a newer reading saved by another session.
+
+
+0.2.0 - 7 December 2026
+-----------------------
+
+[78e609f]
+- Removed the periodic one-token Haiku request, which returned no figures.
+  Sessions on the same computer now share their latest reading instead.
+- Added "/plan-usage-indicator refresh".
+
+
+0.1.0 - 7 December 2026
+-----------------------
+
+The version number stayed at 0.1.0 across all of the following.
+
+[8a8bbca]
+- README: added a screenshot of the row.
+
+[3536611]
+- Added the MIT license.
+
+[eb2a6b0]
+- Settings moved to plugin_config.json, which replaces colors.json.
+- New setting "refresh_interval_minutes".
+
+[3b7b05c]
+- README: removed a colour table that repeated the palette picture.
+
+[181e376]
+- Palette trimmed from 32 colours to 16, with the defaults highlighted.
+
+[410ab1e]
+- Removed the spend limit colour option.
+
+[9493ddd]
+- Renamed the plugin, marketplace and command from plan-usage to
+  plan-usage-indicator. Anyone using the old name needs to reinstall.
+
+[858ad10]
+- README: the repository was renamed to claude-plan-usage (renamed again to
+  plan-usage-indicator in the next change).
+
+[237ae75]
+- Colours became configurable (colors.json), with a 32-colour palette.
+
+[6a9aab6]
+- README: corrected the install line.
+
+[7de7f9b]
+- First release: a row above the prompt with the percent used of the 5-hour
+  and weekly limits (green, yellow, red) and the time until each resets, a
+  details panel, and a hide button.

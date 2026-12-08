@@ -29,6 +29,10 @@ Details, behaviour and caveats: [plugins/plan-usage-indicator/README.md](plugins
 
 The refresh interval and every colour are set in [plugin_config.json](plugins/plan-usage-indicator/plugin_config.json): pick from 16 named colours or use any hex code. See [Settings](plugins/plan-usage-indicator/README.md#settings).
 
+## Release notes
+
+What changed in each version: [release_notes.txt](release_notes.txt).
+
 ## License
 
 [MIT](LICENSE)
