@@ -54,6 +54,7 @@ declare module 'claude-code' {
     'plan-usage-indicator': {
       reading: Shaped<UsageReading | null>
       plan: Shaped<string | null>
+      limitedUntil: number
       tick: number
       isHidden: boolean
       colors: Colors

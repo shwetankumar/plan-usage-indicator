@@ -568,7 +568,9 @@ function liveEngine(
   on: On,
   options?: {
     config?: unknown
-    status?: number
+    status?: number | (() => number)
+    /** The usage answer's headers. */
+    headers?: Record<string, string>
     body?: string
     kind?: 'bearer' | 'api-key'
     blocked?: string
@@ -599,10 +601,16 @@ function liveEngine(
       }
     }
     sent.push({ url: e.url, auth: (e.init as { auth?: unknown } | undefined)?.auth })
-    const status = options?.status ?? 200
+    const wanted = options?.status ?? 200
+    const status = typeof wanted === 'function' ? wanted() : wanted
 
     return {
-      value: { status, ok: status < 300, headers: {}, text: options?.body ?? LIVE_BODY },
+      value: {
+        status,
+        ok: status < 300,
+        headers: options?.headers ?? {},
+        text: options?.body ?? LIVE_BODY,
+      },
     }
   })
   const base = engine(on, {
@@ -695,7 +703,8 @@ test('an API key is not used to ask', async ($, on) => {
 })
 
 for (const [name, answer, said] of [
-  ['a refusal', { status: 429 }, 'Live check failed (HTTP 429).'],
+  ['a refusal', { status: 429 }, 'Anthropic is limiting checks. Try again in 5m.'],
+  ['a server error', { status: 500 }, 'Live check failed (HTTP 500).'],
   ['a page that is not JSON', { body: '<html>' }, 'Live check returned no limits.'],
   ['an answer with no windows', { body: '{}' }, 'Live check returned no limits.'],
 ] as const) {
@@ -1301,6 +1310,87 @@ for (const [columns, apart] of [
     await ui.unmount()
   })
 }
+
+const ASKED_ONLY = { config: { refresh_interval_minutes: 0 } }
+
+test('after a refusal nothing more is asked for five minutes', async ($, on) => {
+  let status = 429
+  const live = liveEngine(on, { ...ASKED_ONLY, status: () => status })
+  await startAt35($)
+
+  const first = await $.command.run(typed('refresh'))
+  status = 200
+  await live.advance(MINUTE)
+  const second = await $.command.run(typed('refresh'))
+  await $.command.run(typed(''))
+
+  expect(first.text).toContain('Anthropic is limiting checks. Try again in 5m.')
+  expect(second.text).toContain('Anthropic is limiting checks. Try again in 4m.')
+  expect(live.sent.length).toBe(1)
+  expect(await bandPercent($)).toBe('35%')
+  expect(await paneTexts($, /limiting/)).toBe('Anthropic is limiting checks. Try again in 4m.')
+
+  await live.advance(4 * MINUTE)
+  const third = await $.command.run(typed('refresh'))
+
+  expect(third.text).toContain('Fetched current figures from Anthropic.')
+  expect(live.sent.length).toBe(2)
+  expect(await paneTexts($, /limiting/)).toBeUndefined()
+})
+
+for (const [retryAfter, wait] of [
+  ['120', '2m'],
+  ['5', '1m'],
+  ['86400', '30m'],
+  ['soon', '5m'],
+] as const) {
+  test(`a refusal asking for "${retryAfter}" pauses ${wait}`, async ($, on) => {
+    liveEngine(on, { ...ASKED_ONLY, status: 429, headers: { 'retry-after': retryAfter } })
+    await startAt35($)
+
+    const ran = await $.command.run(typed('refresh'))
+
+    expect(ran.text).toContain(`Try again in ${wait}.`)
+  })
+}
+
+test('a refusal seen by another session pauses this one too', async ($, on) => {
+  const live = liveEngine(on, ASKED_ONLY)
+  await startAt35($)
+  live.saved.set('limited-until', NOW + 3 * MINUTE)
+
+  const ran = await $.command.run(typed('refresh'))
+
+  expect(ran.text).toContain('Anthropic is limiting checks. Try again in 3m.')
+  expect(live.sent.length).toBe(0)
+})
+
+test('the panel Refresh button says that checks are limited', async ($, on) => {
+  const said: string[] = []
+  on('ui.toast', (_, e) => {
+    said.push((e as { text: string }).text)
+
+    return { value: undefined }
+  })
+  liveEngine(on, { ...ASKED_ONLY, status: 429 })
+  await startAt35($)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'refresh' })
+
+  expect(said).toEqual(['Anthropic is limiting checks. Try again in 5m.'])
+  await ui.unmount()
+})
+
+test('another kind of failure does not pause checks', async ($, on) => {
+  const live = liveEngine(on, { ...ASKED_ONLY, status: 500 })
+  await startAt35($)
+
+  await $.command.run(typed('refresh'))
+  await $.command.run(typed('refresh'))
+
+  expect(live.sent.length).toBe(2)
+})
 
 /** `/plan-usage-indicator <args>` as typed in the composer. */
 function typed(args: string) {

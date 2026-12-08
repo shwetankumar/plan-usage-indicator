@@ -15,6 +15,10 @@ const PANE = 'plan-usage-indicator'
 const STORE_KEY = 'last-reading'
 /** The newest weekly breakdown any session has fetched. */
 const BREAKDOWN_KEY = 'last-breakdown'
+/** Until when the usage address asked not to be called, shared by every session. */
+const LIMIT_KEY = 'limited-until'
+/** The pause after a refusal that names none; one has lasted between 3 and 8 minutes. */
+const LIMIT_PAUSE_MS = 5 * 60_000
 const CONFIG_FILE = 'plugin_config.json'
 const DEFAULT_REFRESH_MINUTES = 15
 const MAX_REFRESH_MINUTES = 24 * 60
@@ -55,6 +59,11 @@ const breakdown = atom(
   { plugin: 'plan-usage-indicator', key: 'breakdown' } as const,
   null,
   { shape: 'breakdown-1' },
+)
+/** When live checks may resume, in `$.clock.now()` milliseconds; 0 if never paused. */
+const limitedUntil = atom(
+  { plugin: 'plan-usage-indicator', key: 'limitedUntil' } as const,
+  0,
 )
 /** The plan's name, asked for once a session; null until then. */
 const plan = atom(
@@ -689,6 +698,7 @@ ${contextLine(await read($, context))}${how} "/plan-usage-indicator refresh" che
     const full = await read($, context)
     const isArmed = await read($, isCompactArmed)
     const doing = await read($, working)
+    const paused = await read($, limitedUntil)
     const isGlance = e.props.placement === 'widget'
     const barWidth = Math.max(8, Math.min(28, e.props.bodyColumns - 24))
 
@@ -773,6 +783,11 @@ ${contextLine(await read($, context))}${how} "/plan-usage-indicator refresh" che
             {now - value.at > 60_000
               ? `Measured ${wallClock(value.at, now)}, ${howLong(now - value.at)} ago.`
               : 'Measured just now.'}
+          </Text>
+        )}
+        {!isGlance && paused > now && (
+          <Text key="limited" dimColor>
+            {limitNote(paused, now)}
           </Text>
         )}
         {!isGlance && doing !== null && (
@@ -890,6 +905,19 @@ function liveWindows(body: Record<string, unknown>): UsageWindow[] {
   })
 }
 
+/** What the refusal asked for in seconds, from 1 to 30 minutes; else the usual pause. */
+function pauseFor(retryAfter: string | undefined): number {
+  const seconds = Number(retryAfter)
+
+  return seconds > 0
+    ? Math.min(30 * 60_000, Math.max(60_000, seconds * 1000))
+    : LIMIT_PAUSE_MS
+}
+
+function limitNote(until: number, now: number): string {
+  return `Anthropic is limiting checks. Try again in ${howLong(until - now)}.`
+}
+
 /**
  * Asks Anthropic for the account's current windows, which covers use on
  * claude.ai and other computers too. It is not a model request. The engine
@@ -898,6 +926,14 @@ function liveWindows(body: Record<string, unknown>): UsageWindow[] {
  */
 async function fetchLive($: EngineInterface): Promise<string | null> {
   if (!(await read($, isLive))) return 'Live refresh is off.'
+
+  // Asking again during a refusal would only draw it out.
+  const paused = (await $.store.get(LIMIT_KEY)) as number | undefined
+  const asked = await $.clock.now()
+  if (typeof paused === 'number' && paused > asked) {
+    await update($, limitedUntil, () => paused)
+    return limitNote(paused, asked)
+  }
 
   try {
     const auth = await $.session.authorize()
@@ -910,6 +946,13 @@ async function fetchLive($: EngineInterface): Promise<string | null> {
       // Within the ten seconds a command has to answer.
       timeoutMs: 6000,
     })
+    if (response.status === 429) {
+      const now = await $.clock.now()
+      const until = now + pauseFor(response.headers['retry-after'])
+      await $.store.set(LIMIT_KEY, until)
+      await update($, limitedUntil, () => until)
+      return limitNote(until, now)
+    }
     if (!response.ok) return `Live check failed (HTTP ${response.status}).`
 
     const body = liveBody(response.text)

@@ -72,6 +72,11 @@ The live check uses the address Claude's own `/usage` figures come from. It is
 not a documented API and could change; if a check fails, the mod keeps showing
 the last reading and still updates after replies.
 
+Anthropic limits how often that address can be asked: several checks within
+seconds can get the next ones refused for a few minutes. The mod then stops
+asking, in every session, for as long as the refusal says, or 5 minutes, and the
+panel and `refresh` say when to try again.
+
 A reading older than 30 minutes is drawn dim and marked `(as of HH:MM)`. Limits
 are reported in whole percent points, so a little use may not move the number.
 An account billed through the API reports no limits at all, and the panel says
