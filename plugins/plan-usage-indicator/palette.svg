@@ -6,8 +6,10 @@
 <text x="95" y="86" fill="#ffffff" font-size="11" text-anchor="middle">&#9733; default 81%+</text>
 <rect x="206" y="16" width="158" height="34" rx="6" fill="#FF9A4D"/>
 <text x="285" y="68" fill="#f0f0f0" font-size="14" font-weight="600" text-anchor="middle">orange  <tspan fill="#9a9a9a" font-weight="400" font-size="11">#FF9A4D</tspan></text>
-<rect x="396" y="16" width="158" height="34" rx="6" fill="#FFD24D"/>
-<text x="475" y="68" fill="#f0f0f0" font-size="14" font-weight="600" text-anchor="middle">gold  <tspan fill="#9a9a9a" font-weight="400" font-size="11">#FFD24D</tspan></text>
+<rect x="386" y="6" width="178" height="92" rx="9" fill="none" stroke="#ffffff" stroke-width="2"/>
+<rect x="396" y="16" width="158" height="34" rx="6" fill="#FFB38A"/>
+<text x="475" y="68" fill="#f0f0f0" font-size="14" font-weight="600" text-anchor="middle">peach  <tspan fill="#9a9a9a" font-weight="400" font-size="11">#FFB38A</tspan></text>
+<text x="475" y="86" fill="#ffffff" font-size="11" text-anchor="middle">&#9733; default compaction</text>
 <rect x="576" y="6" width="178" height="92" rx="9" fill="none" stroke="#ffffff" stroke-width="2"/>
 <rect x="586" y="16" width="158" height="34" rx="6" fill="#FFEB5C"/>
 <text x="665" y="68" fill="#f0f0f0" font-size="14" font-weight="600" text-anchor="middle">yellow  <tspan fill="#9a9a9a" font-weight="400" font-size="11">#FFEB5C</tspan></text>
